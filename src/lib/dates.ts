@@ -28,6 +28,23 @@ export function isDueSoon(dueDate: string, days = 2): boolean {
   return dueDate >= today && dueDate <= addDaysLocal(days);
 }
 
+/** Whole days from today (local) to dueDate. Negative = past. */
+export function daysFromToday(dueDate: string): number {
+  const [y, m, d] = dueDate.split('-').map(Number);
+  const [ty, tm, td] = getTodayLocalYYYYMMDD().split('-').map(Number);
+  if (!y || !m || !d) return 0;
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
+}
+
+/** "Due today", "Due tomorrow", "Due in 4 days", "1 day overdue", "3 days overdue". */
+export function relativeDue(dueDate: string): string {
+  const n = daysFromToday(dueDate);
+  if (n === 0) return 'Due today';
+  if (n === 1) return 'Due tomorrow';
+  if (n > 1) return `Due in ${n} days`;
+  return `${-n} ${n === -1 ? 'day' : 'days'} overdue`;
+}
+
 /** Display a YYYY-MM-DD string without timezone shifts. */
 export function formatDate(ymd: string): string {
   const [y, m, d] = ymd.split('-').map(Number);

@@ -23,3 +23,12 @@ Spec-driven with Spec-Kit Plus + Claude Code: `borrowboard_spec.md` → constitu
 
 ## Verified (browser, fresh localStorage, 2026-12-21)
 Steps 1–10 of the judge script all passed, including refresh persistence. `npm run build` passes.
+
+## Round 2: redesign (Anas: "no alerts, smoother, real dataset, more features")
+- Removed every `window.prompt/confirm`: shared accessible `Modal`/`ConfirmDialog` (Esc, backdrop, focus), global `ToastProvider` (aria-live).
+- App shell: left sidebar (desktop), bottom tab bar (mobile), top bar with page title, Ctrl/Cmd+K command palette, notifications bell (incoming, overdue, due soon; unread per user).
+- Dataset: `public/data/campus-seed.json` (10 users, 30 items, 24 loans, 8 requests) fetched on first visit with a loading skeleton; day offsets are converted to local `YYYY-MM-DD`; falls back to the inline seed if the fetch fails.
+- GSAP (`gsap` + `@gsap/react`) inside `gsap.matchMedia`: page transitions, staggered cards, count-up numbers, slide-in item drawer. Reduced motion skips all of it.
+- Features: item detail drawer with loan history timeline, waitlist, photo upload compressed to ~320px JPEG, sorting (newest, A–Z, most borrowed), activity feed, trust leaderboard, due-soon list, CSV export of loans.
+- Edge case caught: after installing GSAP the dev server served two React copies ("Invalid hook call"). Fixed by restarting Vite with `--force`. Production build was never affected.
+- Judge 10-step script re-run on the new UI with fresh data: all pass.

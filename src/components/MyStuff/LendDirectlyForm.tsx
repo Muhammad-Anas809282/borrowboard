@@ -1,17 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { directLend, getItemStatus, useStore } from '../../store';
-import { addDaysLocal } from '../../lib/dates';
-import type { ActionResult } from '../../types/borrowboard';
-import { Btn } from './Section';
-
-const field = 'min-h-10 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-fg focus-visible:outline-2 focus-visible:outline-primary';
+import { addDaysLocal, formatDate, relativeDue } from '../../lib/dates';
+import { Button, Field, inputCls } from '../shared/Modal';
+import { useToast } from '../shared/Toast';
+import { IconHand } from '../shared/Icons';
 
 /** Owner lends an item straight away. Past due dates allowed on purpose (judge step 7). */
-export function LendDirectlyForm({ onResult }: { onResult: (res: ActionResult, msg: string) => void }) {
+export function LendDirectlyForm() {
   const { state, currentUser, userName, itemName } = useStore();
-  const myItems = state.items.filter(
-    (i) => i.ownerId === currentUser?.id && (getItemStatus(i.id, state) === 'available' || getItemStatus(i.id, state) === 'pending'),
-  );
+  const toast = useToast();
+  const myItems = state.items.filter((i) => i.ownerId === currentUser?.id && ['available', 'pending'].includes(getItemStatus(i.id, state)));
   const others = state.users.filter((u) => u.id !== currentUser?.id);
 
   const [itemId, setItemId] = useState('');
@@ -24,38 +22,30 @@ export function LendDirectlyForm({ onResult }: { onResult: (res: ActionResult, m
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!selItem || !selBorrower) return;
-    const res = directLend(selItem, selBorrower, dueDate);
-    onResult(res, `Lent ${itemName(selItem)} to ${userName(selBorrower)}`);
+    toast.report(directLend(selItem, selBorrower, dueDate), `Lent ${itemName(selItem)} to ${userName(selBorrower)} · ${relativeDue(dueDate)}`);
   };
 
   if (myItems.length === 0 || others.length === 0) {
-    return (
-      <p className="text-sm text-muted">
-        {myItems.length === 0 ? 'You have no available items to lend. Add one on Browse.' : 'Add another user to lend to.'}
-      </p>
-    );
+    return <p className="text-sm text-muted">{myItems.length === 0 ? 'You have no available items to lend. List one first.' : 'Add another user to lend to.'}</p>;
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-      <label className="flex flex-col gap-1 text-sm font-medium text-fg">
-        Item
-        <select className={field} value={selItem} onChange={(e) => setItemId(e.target.value)}>
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-[1.3fr_1fr_1fr_auto] md:items-end">
+      <Field label="Item">
+        <select className={inputCls} value={selItem} onChange={(e) => setItemId(e.target.value)} aria-label="Item to lend">
           {myItems.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
         </select>
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium text-fg">
-        Borrower
-        <select className={field} value={selBorrower} onChange={(e) => setBorrowerId(e.target.value)}>
+      </Field>
+      <Field label="Borrower">
+        <select className={inputCls} value={selBorrower} onChange={(e) => setBorrowerId(e.target.value)} aria-label="Borrower">
           {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
-      </label>
-      <label className="flex flex-col gap-1 text-sm font-medium text-fg">
-        Due date
+      </Field>
+      <Field label="Due date">
         {/* no min attribute: past dates must work */}
-        <input type="date" required className={field} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-      </label>
-      <Btn type="submit">Lend now</Btn>
+        <input type="date" required className={inputCls} value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Due date" title={dueDate ? `${formatDate(dueDate)} · ${relativeDue(dueDate)}` : ''} />
+      </Field>
+      <Button type="submit"><IconHand size={16} />Lend now</Button>
     </form>
   );
 }

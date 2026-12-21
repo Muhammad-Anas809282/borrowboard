@@ -1,21 +1,22 @@
-import { useState } from 'react';
 import type { Loan } from '../../types/borrowboard';
 import { getItemStatus, useStore } from '../../store';
-import { formatDate } from '../../lib/dates';
-import { Btn } from './Section';
+import { formatDate, relativeDue } from '../../lib/dates';
+import { Button } from '../shared/Modal';
+import { useToast } from '../shared/Toast';
+import { IconCopy } from '../shared/Icons';
 
-export function CopyHandoffButton({ loan }: { loan: Loan }) {
+export function CopyHandoffButton({ loan, size = 'sm' }: { loan: Loan; size?: 'sm' | 'md' }) {
   const { state, userName, itemName } = useStore();
-  const [copied, setCopied] = useState(false);
+  const toast = useToast();
 
   const copy = async () => {
     const status = getItemStatus(loan.itemId, state) === 'overdue' ? 'OVERDUE' : 'Lent out';
     const text = [
-      'BorrowBoard handoff',
+      `📦 BorrowBoard handoff`,
       `Item: ${itemName(loan.itemId)}`,
       `Owner: ${userName(loan.ownerId)}`,
       `Borrower: ${userName(loan.borrowerId)}`,
-      `Due: ${formatDate(loan.dueDate)}`,
+      `Due: ${formatDate(loan.dueDate)} (${relativeDue(loan.dueDate)})`,
       `Status: ${status}`,
     ].join('\n');
     try {
@@ -28,13 +29,8 @@ export function CopyHandoffButton({ loan }: { loan: Loan }) {
       document.execCommand('copy');
       ta.remove();
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    toast.push('Handoff summary copied. Paste it in WhatsApp.', 'info');
   };
 
-  return (
-    <Btn variant="ghost" onClick={copy}>
-      {copied ? 'Copied' : 'Copy handoff'}
-    </Btn>
-  );
+  return <Button size={size} variant="ghost" onClick={copy} title="Copy a chat-ready summary"><IconCopy size={14} />Copy handoff</Button>;
 }

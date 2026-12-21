@@ -1,6 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ROUTES } from './routes';
 import { AppLayout } from './components/Layout/AppLayout';
+import { ToastProvider } from './components/shared/Toast';
+import { UiProvider } from './components/shared/UiProvider';
 import BrowsePage from './pages/BrowsePage';
 import MyStuffPage from './pages/MyStuffPage';
 import DashboardPage from './pages/DashboardPage';
@@ -8,14 +10,18 @@ import DashboardPage from './pages/DashboardPage';
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route path={ROUTES.browse} element={<BrowsePage />} />
-          <Route path={ROUTES.myStuff} element={<MyStuffPage />} />
-          <Route path={ROUTES.dashboard} element={<DashboardPage />} />
-          <Route path="*" element={<Navigate to={ROUTES.browse} replace />} />
-        </Route>
-      </Routes>
+      <ToastProvider>
+        <UiProvider>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path={ROUTES.browse} element={<BrowsePage />} />
+              <Route path={ROUTES.myStuff} element={<MyStuffPage />} />
+              <Route path={ROUTES.dashboard} element={<DashboardPage />} />
+              <Route path="*" element={<Navigate to={ROUTES.browse} replace />} />
+            </Route>
+          </Routes>
+        </UiProvider>
+      </ToastProvider>
     </BrowserRouter>
   );
 }

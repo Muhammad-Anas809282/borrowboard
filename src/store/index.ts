@@ -22,7 +22,7 @@ function isValidState(s: unknown): s is AppState {
     ['users', 'items', 'requests', 'loans', 'waitlist'].every((k) => Array.isArray(o[k]));
 }
 
-function load(): AppState {
+function readSaved(): AppState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -32,6 +32,12 @@ function load(): AppState {
   } catch {
     // corrupted JSON or storage blocked → fall back to seed
   }
+  return null;
+}
+
+function load(): AppState {
+  const saved = readSaved();
+  if (saved) return saved;
   const seed = createSeedState();
   persist(seed);
   return seed;
@@ -47,8 +53,41 @@ function persist(s: AppState): boolean {
   }
 }
 
-let state: AppState = load();
+// First visit: fetch the campus dataset (public/data/campus-seed.json); fall back to the inline seed.
+const savedAtStart = readSaved();
+let state: AppState = savedAtStart ?? createSeedState();
+let ready = savedAtStart !== null;
 const listeners = new Set<() => void>();
+const readyListeners = new Set<() => void>();
+
+async function loadDataset(): Promise<AppState> {
+  try {
+    const { fetchCampusSeed } = await import('../data/campusSeed');
+    return await fetchCampusSeed();
+  } catch (e) {
+    console.warn('BorrowBoard: dataset fetch failed, using inline seed', e);
+    return createSeedState();
+  }
+}
+
+if (!ready) {
+  loadDataset().then((s) => {
+    state = s;
+    persist(s);
+    ready = true;
+    listeners.forEach((l) => l());
+    readyListeners.forEach((l) => l());
+  });
+}
+
+/** NEW selector: true once the store has data (saved state or fetched dataset). */
+export function useStoreReady(): boolean {
+  return useSyncExternalStore(
+    (l) => { readyListeners.add(l); return () => readyListeners.delete(l); },
+    () => ready,
+    () => ready,
+  );
+}
 
 function setState(next: AppState): ActionResult {
   state = next;
@@ -233,8 +272,8 @@ export function leaveWaitlist(itemId: string, userId: string): ActionResult {
   return setState({ ...state, waitlist: state.waitlist.filter((w) => !(w.itemId === itemId && w.userId === userId)) });
 }
 
-export function resetDemoData(): ActionResult {
-  return setState(createSeedState());
+export async function resetDemoData(): Promise<ActionResult> {
+  return setState(await loadDataset());
 }
 
 // ---------- React hook ----------
