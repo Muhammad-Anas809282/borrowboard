@@ -4,6 +4,9 @@ import { addDaysLocal, formatDate, relativeDue } from '../../lib/dates';
 import { Button, Field, inputCls } from '../shared/Modal';
 import { useToast } from '../shared/Toast';
 import { IconHand } from '../shared/Icons';
+import { Dropdown } from '../shared/Dropdown';
+import { CategoryIcon } from '../shared/CategoryTile';
+import { Avatar } from '../shared/Avatar';
 
 /** Owner lends an item straight away. Past due dates allowed on purpose (judge step 7). */
 export function LendDirectlyForm() {
@@ -31,16 +34,14 @@ export function LendDirectlyForm() {
 
   return (
     <form onSubmit={submit} className="grid gap-3 md:grid-cols-[1.3fr_1fr_1fr_auto] md:items-end">
-      <Field label="Item">
-        <select className={inputCls} value={selItem} onChange={(e) => setItemId(e.target.value)} aria-label="Item to lend">
-          {myItems.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-        </select>
-      </Field>
-      <Field label="Borrower">
-        <select className={inputCls} value={selBorrower} onChange={(e) => setBorrowerId(e.target.value)} aria-label="Borrower">
-          {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-        </select>
-      </Field>
+      <div className="flex flex-col gap-1.5 text-sm font-medium text-fg">
+        <span>Item</span>
+        <Dropdown ariaLabel="Item to lend" value={selItem} onChange={setItemId} options={myItems.map((i) => ({ value: i.id, label: i.name, hint: i.category, icon: <CategoryIcon category={i.category} size={16} /> }))} />
+      </div>
+      <div className="flex flex-col gap-1.5 text-sm font-medium text-fg">
+        <span>Borrower</span>
+        <Dropdown ariaLabel="Borrower" value={selBorrower} onChange={setBorrowerId} options={others.map((u) => ({ value: u.id, label: u.name, hint: u.campusTag, icon: <Avatar id={u.id} name={u.name} size="sm" /> }))} />
+      </div>
       <Field label="Due date">
         {/* no min attribute: past dates must work */}
         <input type="date" required className={inputCls} value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Due date" title={dueDate ? `${formatDate(dueDate)} · ${relativeDue(dueDate)}` : ''} />

@@ -16,7 +16,7 @@ export function Avatar({ id, name, size = 'md' }: { id: string; name: string; si
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
   const sz = size === 'sm' ? 'size-6 text-[10px]' : size === 'lg' ? 'size-11 text-base' : 'size-8 text-xs';
   return (
-    <span className={`inline-grid shrink-0 place-items-center rounded-full font-bold ${sz} ${TONES[hash(id) % TONES.length]}`} aria-hidden="true">
+    <span className={`inline-grid shrink-0 place-items-center rounded-[30%] font-semibold ${sz} ${TONES[hash(id) % TONES.length]}`} aria-hidden="true">
       {initials}
     </span>
   );

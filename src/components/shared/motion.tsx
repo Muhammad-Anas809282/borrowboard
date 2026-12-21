@@ -1,5 +1,5 @@
 // Shared GSAP motion helpers. Everything runs inside gsap.matchMedia so prefers-reduced-motion skips it.
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { gsap } from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -24,21 +24,31 @@ export function PageTransition({ children }: { children: ReactNode }) {
 
 /** Number that counts up when it first appears or changes. */
 export function CountUp({ value, className }: { value: number; className?: string }) {
+  // React never renders text into this span; GSAP owns it, and every exit path writes the exact value,
+  // so an interrupted or reverted tween can never leave a stale number on screen.
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef(0);
-  useGSAP(() => {
+  const shown = useRef(0);
+  useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const mm = gsap.matchMedia();
-    mm.add(OK, () => {
-      const obj = { v: last.current };
-      gsap.to(obj, { v: value, duration: 0.8, ease: 'power2.out', onUpdate: () => { el.textContent = String(Math.round(obj.v)); } });
-    });
-    mm.add('(prefers-reduced-motion: reduce)', () => { el.textContent = String(value); });
-    last.current = value;
-    return () => mm.revert();
-  }, { dependencies: [value] });
-  return <span ref={ref} className={className}>{value}</span>;
+    const write = (n: number) => { shown.current = n; el.textContent = String(n); };
+    const from = shown.current;
+    if (from === value || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { write(value); return; }
+    // rAF pauses in background tabs; this guarantees the exact final number either way.
+    const done = window.setTimeout(() => { cancelAnimationFrame(raf); write(value); }, 760);
+    const start = performance.now();
+    const dur = 700;
+    let raf = 0;
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      write(Math.round(from + (value - from) * eased));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(done); write(value); };
+  }, [value]);
+  return <span ref={ref} className={className} aria-label={String(value)} data-value={value} />;
 }
 
 /** Slide-in side drawer from the right. */
