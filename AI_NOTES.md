@@ -43,3 +43,7 @@ Steps 1–10 of the judge script all passed, including refresh persistence. `npm
 - Taste pass (redesign-existing-projects skill): Geist variable font, balanced headings, tabular numbers, squircle avatars, fewer boxed cards in Browse.
 - Bug fixed: Dashboard "Items listed" and the Browse count could disagree. The count-up animation kept its old number when the value changed mid-animation (and rAF pauses in background tabs). It now always writes the exact final value.
 - Judge 10-step script plus a count check (add an item, Browse and Dashboard both go up by 1) pass on fresh data.
+
+## Round 4: fixes from Anas's testing
+- "Available now" hid items that only had pending requests, although others could still request them. The filter (and the Available counts) now mean "no active loan", and cards show "N requests pending · you can still request it".
+- Waitlist: a returned item only produced a toast for whoever clicked. Now every waitlisted user gets a persistent bell notification ("X is available again. You were on the waitlist."), derived from store data (waitlist entry + loan returned after joining), with unread dots, mark-as-read on click and "Mark all read".
