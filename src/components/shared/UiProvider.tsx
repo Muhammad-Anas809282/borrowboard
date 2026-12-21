@@ -1,9 +1,10 @@
-// Shared UI controller: item drawer, item form, request form. Any page can call useUi().openItem(id).
+// Shared UI controller: item form, request form. Item details are a full page (/items/:id).
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import { ItemDrawer } from './ItemDrawer';
+import { useNavigate } from 'react-router-dom';
 import { ItemFormModal } from './ItemFormModal';
 import { RequestModal } from './RequestModal';
 import { useStore } from '../../store';
+import { itemPath } from '../../routes';
 
 type Ctx = {
   openItem: (id: string) => void;
@@ -15,11 +16,11 @@ const UiCtx = createContext<Ctx | null>(null);
 
 export function UiProvider({ children }: { children: ReactNode }) {
   const { state } = useStore();
-  const [drawerId, setDrawerId] = useState<string | null>(null);
+  const nav = useNavigate();
   const [form, setForm] = useState<{ open: boolean; itemId?: string }>({ open: false });
   const [requestId, setRequestId] = useState<string | null>(null);
 
-  const openItem = useCallback((id: string) => setDrawerId(id), []);
+  const openItem = useCallback((id: string) => nav(itemPath(id)), [nav]);
   const openAddItem = useCallback(() => setForm({ open: true }), []);
   const openEditItem = useCallback((id: string) => setForm({ open: true, itemId: id }), []);
   const openRequest = useCallback((id: string) => setRequestId(id), []);
@@ -29,7 +30,6 @@ export function UiProvider({ children }: { children: ReactNode }) {
   return (
     <UiCtx.Provider value={{ openItem, openAddItem, openEditItem, openRequest }}>
       {children}
-      <ItemDrawer itemId={drawerId} onClose={() => setDrawerId(null)} />
       <ItemFormModal open={form.open} item={editing} onClose={() => setForm({ open: false })} />
       <RequestModal itemId={requestId} onClose={() => setRequestId(null)} />
     </UiCtx.Provider>

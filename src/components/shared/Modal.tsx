@@ -124,7 +124,7 @@ export function Button({
       title={title}
       data-autofocus={autoFocus ? '' : undefined}
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${
-        size === 'sm' ? 'min-h-8 px-2.5 text-xs' : 'min-h-10 px-4 text-sm'
+        size === 'sm' ? 'min-h-10 px-3 text-xs md:min-h-8 md:px-2.5' : 'min-h-11 px-4 text-sm md:min-h-10'
       } ${v[variant]} ${className}`}
     >
       {children}
