@@ -1,0 +1,73 @@
+/* BorrowBoard Simple theme — SHARED BASE FILE.
+   Light + Dark via data-mode on <html>. Components use semantic classes only. */
+
+:root,
+[data-mode="light"] {
+  --bg: #ffffff;
+  --surface: #f8fafc;
+  --border: #e2e8f0;
+  --fg: #0f172a;
+  --muted: #475569;
+  --primary: #2563eb;
+  --on-primary: #ffffff;
+
+  --available: #166534;
+  --available-bg: #dcfce7;
+  --pending: #92400e;
+  --pending-bg: #fef3c7;
+  --lent: #1e40af;
+  --lent-bg: #dbeafe;
+  --overdue: #991b1b;
+  --overdue-bg: #fee2e2;
+  --returned: #374151;
+  --returned-bg: #f3f4f6;
+  color-scheme: light;
+}
+
+[data-mode="dark"] {
+  --bg: #0b1120;
+  --surface: #111827;
+  --border: #1f2937;
+  --fg: #f1f5f9;
+  --muted: #94a3b8;
+  --primary: #60a5fa;
+  --on-primary: #0b1120;
+
+  --available: #86efac;
+  --available-bg: #052e16;
+  --pending: #fcd34d;
+  --pending-bg: #3b2a06;
+  --lent: #93c5fd;
+  --lent-bg: #0c1e3e;
+  --overdue: #fca5a5;
+  --overdue-bg: #3b0a0a;
+  --returned: #d1d5db;
+  --returned-bg: #1f2937;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+
+  --color-available: var(--available);
+  --color-available-bg: var(--available-bg);
+  --color-pending: var(--pending);
+  --color-pending-bg: var(--pending-bg);
+  --color-lent: var(--lent);
+  --color-lent-bg: var(--lent-bg);
+  --color-overdue: var(--overdue);
+  --color-overdue-bg: var(--overdue-bg);
+  --color-returned: var(--returned);
+  --color-returned-bg: var(--returned-bg);
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
