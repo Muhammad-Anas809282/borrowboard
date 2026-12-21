@@ -79,3 +79,6 @@ export interface DashboardStats {
   mostBorrowed: { itemId: string; count: number }[];
   mostOverdue: { userId: string; count: number }[];
 }
+
+// Lower-case alias used by the Part A store.
+export const categories = CATEGORIES;

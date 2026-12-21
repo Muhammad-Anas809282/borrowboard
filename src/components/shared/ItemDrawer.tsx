@@ -118,7 +118,7 @@ export function ItemDrawer({ itemId, onClose }: { itemId: string | null; onClose
         open={confirmDel}
         onClose={() => setConfirmDel(false)}
         title={`Delete ${item.name}?`}
-        message={active ? 'It is currently lent out. Deleting closes that loan and removes pending requests and waitlist entries.' : 'Pending requests and waitlist entries for it are removed too.'}
+        message={active ? 'It is lent out right now. Mark it returned first, then delete it.' : 'Pending requests and waitlist entries for it are removed too.'}
         confirmLabel="Delete item"
         danger
         onConfirm={() => { toast.report(deleteItem(item.id), `Deleted ${item.name}`); onClose(); }}

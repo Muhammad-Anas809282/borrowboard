@@ -1,86 +1,46 @@
-// ⚠ STAND-IN STORE — Okasha owns src/store/*. This file implements the exact §5.4 contract
-// so Part B (My Stuff + Dashboard) can be built and gate-tested before Okasha's store lands.
-// Replace with Okasha's implementation on merge; keep the same exported names.
+// Adapter over Okasha's Part A store (src/store/store.ts) — the single source of truth.
+// Keeps the names the UI and Part B pages import, delegating every action and selector to
+// `borrowBoardStore` and mapping only result/field shapes. New selectors are additive.
 import { useSyncExternalStore } from 'react';
-import type {
-  ActionResult, AppState, BorrowRequest, ComputedItemStatus, DashboardStats, Item, Loan, TrustScore,
-} from '../types/borrowboard';
-import { createSeedState } from '../data/seed';
-import { getTodayLocalYYYYMMDD, isDueSoon, isOverdue, toLocalYYYYMMDD } from '../lib/dates';
+import type { ActionResult, AppState, ComputedItemStatus, DashboardStats, Item, Loan, TrustScore } from '../types/borrowboard';
+import { borrowBoardStore as core } from './store';
+import { storageKey } from './persistence';
 
-export { getTodayLocalYYYYMMDD, isOverdue, isDueSoon };
+export { borrowBoardStore } from './store';
 
-const STORAGE_KEY = 'borrowboard_v1';
-
-const uid = (p: string) =>
-  `${p}_${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`;
-
-function isValidState(s: unknown): s is AppState {
-  if (!s || typeof s !== 'object') return false;
-  const o = s as Record<string, unknown>;
-  return typeof o.currentUserId === 'string' &&
-    ['users', 'items', 'requests', 'loans', 'waitlist'].every((k) => Array.isArray(o[k]));
-}
-
-function readSaved(): AppState | null {
+// ---------- First visit: campus dataset through core.replaceState ----------
+function hasSavedState(): boolean {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (isValidState(parsed)) return parsed;
-    }
+    return !!localStorage.getItem(storageKey);
   } catch {
-    // corrupted JSON or storage blocked → fall back to seed
-  }
-  return null;
-}
-
-function load(): AppState {
-  const saved = readSaved();
-  if (saved) return saved;
-  const seed = createSeedState();
-  persist(seed);
-  return seed;
-}
-
-function persist(s: AppState): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-    return true;
-  } catch (e) {
-    console.warn('BorrowBoard: could not save to localStorage', e);
     return false;
   }
 }
 
-// First visit: fetch the campus dataset (public/data/campus-seed.json); fall back to the inline seed.
-const savedAtStart = readSaved();
-let state: AppState = savedAtStart ?? createSeedState();
-let ready = savedAtStart !== null;
-const listeners = new Set<() => void>();
-const readyListeners = new Set<() => void>();
-
-async function loadDataset(): Promise<AppState> {
+async function loadDataset(): Promise<AppState | null> {
   try {
     const { fetchCampusSeed } = await import('../data/campusSeed');
     return await fetchCampusSeed();
   } catch (e) {
-    console.warn('BorrowBoard: dataset fetch failed, using inline seed', e);
-    return createSeedState();
+    console.warn('BorrowBoard: dataset fetch failed, keeping Part A seed', e);
+    return null;
   }
 }
 
+let ready = hasSavedState();
+const readyListeners = new Set<() => void>();
+function markReady() {
+  ready = true;
+  readyListeners.forEach((l) => l());
+}
 if (!ready) {
   loadDataset().then((s) => {
-    state = s;
-    persist(s);
-    ready = true;
-    listeners.forEach((l) => l());
-    readyListeners.forEach((l) => l());
+    if (s) core.replaceState(s);
+    else core.resetDemoData(); // persist Part A seed
+    markReady();
   });
 }
 
-/** NEW selector: true once the store has data (saved state or fetched dataset). */
 export function useStoreReady(): boolean {
   return useSyncExternalStore(
     (l) => { readyListeners.add(l); return () => readyListeners.delete(l); },
@@ -89,201 +49,70 @@ export function useStoreReady(): boolean {
   );
 }
 
-function setState(next: AppState): ActionResult {
-  state = next;
-  const saved = persist(next);
-  listeners.forEach((l) => l());
-  return saved ? { ok: true } : { ok: false, error: 'Saved for this session, but storage is full.' };
-}
+// ---------- State ----------
+export const getState = (): AppState => core.getSnapshot();
 
-export function getState(): AppState {
-  return state;
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
-
-// Keep tabs in sync.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === STORAGE_KEY) {
-      state = load();
-      listeners.forEach((l) => l());
-    }
-  });
-}
-
-// ---------- Users ----------
-export function switchUser(userId: string): ActionResult {
-  if (!state.users.some((u) => u.id === userId)) return { ok: false, error: 'User not found.' };
-  return setState({ ...state, currentUserId: userId });
-}
-
-export function addUser(name: string, campusTag?: string): ActionResult {
-  const n = name.trim();
-  if (!n) return { ok: false, error: 'Name is required.' };
-  const user = { id: uid('u'), name: n, campusTag: campusTag?.trim() || undefined };
-  return setState({ ...state, users: [...state.users, user], currentUserId: user.id });
-}
-
-// ---------- Items ----------
-export function addItem(data: Omit<Item, 'id' | 'createdAt'>): ActionResult {
-  if (!data.name.trim()) return { ok: false, error: 'Item name is required.' };
-  const item: Item = { ...data, name: data.name.trim(), id: uid('i'), createdAt: new Date().toISOString() };
-  return setState({ ...state, items: [item, ...state.items] });
-}
-
-export function editItem(itemId: string, updates: Partial<Omit<Item, 'id' | 'ownerId' | 'createdAt'>>): ActionResult {
-  if (!state.items.some((i) => i.id === itemId)) return { ok: false, error: 'Item not found.' };
-  return setState({ ...state, items: state.items.map((i) => (i.id === itemId ? { ...i, ...updates } : i)) });
-}
-
-export function deleteItem(itemId: string): ActionResult {
-  const now = new Date().toISOString();
-  return setState({
-    ...state,
-    items: state.items.filter((i) => i.id !== itemId),
-    requests: state.requests.filter((r) => !(r.itemId === itemId && r.status === 'pending')),
-    waitlist: state.waitlist.filter((w) => w.itemId !== itemId),
-    // close active loans, keep history for trust score
-    loans: state.loans.map((l) => (l.itemId === itemId && !l.returnedAt ? { ...l, returnedAt: now } : l)),
-  });
-}
-
-// ---------- Selectors ----------
-export function getActiveLoanForItem(itemId: string, s: AppState = state): Loan | undefined {
-  return s.loans.find((l) => l.itemId === itemId && !l.returnedAt);
-}
-
-export function getItemStatus(itemId: string, s: AppState = state): ComputedItemStatus {
-  const loan = getActiveLoanForItem(itemId, s);
-  if (loan) return isOverdue(loan.dueDate) ? 'overdue' : 'lent';
-  if (s.requests.some((r) => r.itemId === itemId && r.status === 'pending')) return 'pending';
-  return 'available';
-}
-
-function wasLate(l: Loan): boolean {
-  if (!l.returnedAt) return isOverdue(l.dueDate);
-  return toLocalYYYYMMDD(new Date(l.returnedAt)) > l.dueDate;
-}
-
-export function getTrustScore(userId: string, s: AppState = state): TrustScore {
-  let onTime = 0;
-  let late = 0;
-  for (const l of s.loans) {
-    if (l.borrowerId !== userId) continue;
-    if (wasLate(l)) late++;
-    else if (l.returnedAt) onTime++;
-  }
-  const total = onTime + late;
-  return { score: total ? Math.round((onTime / total) * 100) : null, onTime, late };
-}
-
-export function getDashboardStats(s: AppState = state): DashboardStats {
-  const active = s.loans.filter((l) => !l.returnedAt);
-  const borrowCounts = new Map<string, number>();
-  const overdueCounts = new Map<string, number>();
-  for (const l of s.loans) {
-    borrowCounts.set(l.itemId, (borrowCounts.get(l.itemId) ?? 0) + 1);
-    if (wasLate(l)) overdueCounts.set(l.borrowerId, (overdueCounts.get(l.borrowerId) ?? 0) + 1);
-  }
-  const top = <K extends string>(m: Map<string, number>, key: K) =>
-    [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, count]) => ({ [key]: id, count }) as Record<K, string> & { count: number });
-  return {
-    totalItems: s.items.length,
-    availableCount: s.items.filter((i) => getItemStatus(i.id, s) === 'available').length,
-    activeLoans: active.length,
-    overdueCount: active.filter((l) => isOverdue(l.dueDate)).length,
-    pendingRequests: s.requests.filter((r) => r.status === 'pending').length,
-    mostBorrowed: top(borrowCounts, 'itemId'),
-    mostOverdue: top(overdueCounts, 'userId'),
-  };
-}
-
-// ---------- Requests & Lending ----------
-export function createRequest(itemId: string, borrowerId: string, dueDate: string, note?: string): ActionResult {
-  const item = state.items.find((i) => i.id === itemId);
-  if (!item) return { ok: false, error: 'Item not found.' };
-  if (item.ownerId === borrowerId) return { ok: false, error: 'You cannot borrow your own item.' };
-  if (!dueDate) return { ok: false, error: 'Pick a return date.' };
-  if (getActiveLoanForItem(itemId)) return { ok: false, error: 'This item is already lent out.' };
-  if (state.requests.some((r) => r.itemId === itemId && r.borrowerId === borrowerId && r.status === 'pending'))
-    return { ok: false, error: 'You already requested this item.' };
-  const req: BorrowRequest = {
-    id: uid('r'), itemId, borrowerId, dueDate, note: note?.trim() || undefined, status: 'pending', createdAt: new Date().toISOString(),
-  };
-  return setState({ ...state, requests: [...state.requests, req] });
-}
-
-export function approveRequest(requestId: string): ActionResult {
-  const req = state.requests.find((r) => r.id === requestId);
-  if (!req || req.status !== 'pending') return { ok: false, error: 'Request is no longer pending.' };
-  const item = state.items.find((i) => i.id === req.itemId);
-  if (!item) return { ok: false, error: 'Item was removed.' };
-  if (getActiveLoanForItem(item.id)) return { ok: false, error: 'Item is already lent out.' };
-  const loan: Loan = {
-    id: uid('l'), itemId: item.id, requestId: req.id, ownerId: item.ownerId, borrowerId: req.borrowerId,
-    dueDate: req.dueDate, lentAt: new Date().toISOString(),
-  };
-  return setState({
-    ...state,
-    requests: state.requests.map((r) =>
-      r.id === req.id ? { ...r, status: 'approved' } : r.itemId === item.id && r.status === 'pending' ? { ...r, status: 'declined' } : r,
-    ),
-    loans: [...state.loans, loan],
-  });
-}
-
-export function declineRequest(requestId: string): ActionResult {
-  const req = state.requests.find((r) => r.id === requestId);
-  if (!req || req.status !== 'pending') return { ok: false, error: 'Request is no longer pending.' };
-  return setState({ ...state, requests: state.requests.map((r) => (r.id === requestId ? { ...r, status: 'declined' } : r)) });
-}
-
-export function markReturned(loanId: string): ActionResult {
-  const loan = state.loans.find((l) => l.id === loanId);
-  if (!loan || loan.returnedAt) return { ok: false, error: 'Loan is already closed.' };
-  return setState({ ...state, loans: state.loans.map((l) => (l.id === loanId ? { ...l, returnedAt: new Date().toISOString() } : l)) });
-}
-
-export function directLend(itemId: string, borrowerId: string, dueDate: string): ActionResult {
-  const item = state.items.find((i) => i.id === itemId);
-  if (!item) return { ok: false, error: 'Item not found.' };
-  if (item.ownerId === borrowerId) return { ok: false, error: 'Pick someone other than the owner.' };
-  if (!dueDate) return { ok: false, error: 'Pick a due date.' };
-  if (getActiveLoanForItem(itemId)) return { ok: false, error: 'Item is already lent out.' };
-  const loan: Loan = { id: uid('l'), itemId, ownerId: item.ownerId, borrowerId, dueDate, lentAt: new Date().toISOString() };
-  return setState({
-    ...state,
-    requests: state.requests.map((r) => (r.itemId === itemId && r.status === 'pending' ? { ...r, status: 'declined' } : r)),
-    loans: [...state.loans, loan],
-  });
-}
-
-// ---------- Waitlist ----------
-export function joinWaitlist(itemId: string, userId: string): ActionResult {
-  if (state.waitlist.some((w) => w.itemId === itemId && w.userId === userId)) return { ok: true };
-  return setState({ ...state, waitlist: [...state.waitlist, { id: uid('w'), itemId, userId, createdAt: new Date().toISOString() }] });
-}
-
-export function leaveWaitlist(itemId: string, userId: string): ActionResult {
-  return setState({ ...state, waitlist: state.waitlist.filter((w) => !(w.itemId === itemId && w.userId === userId)) });
-}
-
-export async function resetDemoData(): Promise<ActionResult> {
-  return setState(await loadDataset());
-}
-
-// ---------- React hook ----------
 export function useStore() {
-  const s = useSyncExternalStore(subscribe, getState, getState);
+  const s = useSyncExternalStore(core.subscribe, core.getSnapshot, core.getSnapshot);
   const currentUser = s.users.find((u) => u.id === s.currentUserId) ?? s.users[0];
   return {
     state: s,
     currentUser,
     userName: (id: string) => s.users.find((u) => u.id === id)?.name ?? 'Unknown user',
     itemName: (id: string) => s.items.find((i) => i.id === id)?.name ?? 'Removed item',
+  };
+}
+
+// ---------- Actions (Part A rules: owner-only edits, borrower must be current user, no delete while lent) ----------
+const r = (res: { ok: boolean; error?: string }): ActionResult => (res.ok ? { ok: true } : { ok: false, error: res.error });
+
+export const switchUser = (userId: string) => r(core.switchUser(userId));
+export const addUser = (name: string, campusTag?: string) => r(core.addUser(name, campusTag));
+export const addItem = (data: Omit<Item, 'id' | 'createdAt' | 'ownerId'> & { ownerId?: string }) =>
+  r(core.addItem({ name: data.name, category: data.category, description: data.description, photoDataUrl: data.photoDataUrl }));
+export const editItem = (itemId: string, updates: Partial<Pick<Item, 'name' | 'category' | 'description' | 'photoDataUrl'>>) =>
+  r(core.editItem(itemId, updates));
+export const deleteItem = (itemId: string) => r(core.deleteItem(itemId));
+export const createRequest = (itemId: string, borrowerId: string, dueDate: string, note?: string) =>
+  r(core.createRequest(itemId, borrowerId, dueDate, note));
+export const approveRequest = (requestId: string) => r(core.approveRequest(requestId));
+export const declineRequest = (requestId: string) => r(core.declineRequest(requestId));
+export const markReturned = (loanId: string) => r(core.markReturned(loanId));
+export const directLend = (itemId: string, borrowerId: string, dueDate: string) => r(core.directLend(itemId, borrowerId, dueDate));
+export const joinWaitlist = (itemId: string, userId: string) => r(core.joinWaitlist(itemId, userId));
+export const leaveWaitlist = (itemId: string, userId: string) => r(core.leaveWaitlist(itemId, userId));
+
+/** Reset loads the campus dataset through the store (falls back to Part A's seed). */
+export async function resetDemoData(): Promise<ActionResult> {
+  const s = await loadDataset();
+  return r(s ? core.replaceState(s) : core.resetDemoData());
+}
+
+// ---------- Selectors (the optional state arg is accepted for call-site compatibility) ----------
+export const getTodayLocalYYYYMMDD = (): string => core.getTodayLocalYYYYMMDD();
+export const isOverdue = (dueDate: string): boolean => core.isOverdue(dueDate);
+export const isDueSoon = (dueDate: string, days = 2): boolean => core.isDueSoon(dueDate, days);
+export const getActiveLoanForItem = (itemId: string, _s?: AppState): Loan | undefined => core.getActiveLoanForItem(itemId);
+export const getItemStatus = (itemId: string, _s?: AppState): ComputedItemStatus => core.getItemStatus(itemId);
+
+export function getTrustScore(userId: string, _s?: AppState): TrustScore {
+  const t = core.getTrustScore(userId);
+  return { score: t.score, onTime: t.onTimeReturns, late: t.lateReturns };
+}
+
+export function getDashboardStats(_s?: AppState): DashboardStats {
+  const s = core.getSnapshot();
+  const base = core.getDashboardStats();
+  // New selector (additive): borrowers ranked by currently overdue loans.
+  const byUser = new Map<string, number>();
+  s.loans.filter((l) => !l.returnedAt && core.isOverdue(l.dueDate)).forEach((l) => byUser.set(l.borrowerId, (byUser.get(l.borrowerId) ?? 0) + 1));
+  return {
+    totalItems: s.items.length,
+    availableCount: s.items.filter((i) => core.getItemStatus(i.id) === 'available').length,
+    activeLoans: base.activeLoans,
+    overdueCount: base.overdueLoans,
+    pendingRequests: s.requests.filter((q) => q.status === 'pending').length,
+    mostBorrowed: base.mostBorrowed.slice(0, 5).map((m) => ({ itemId: m.itemId, count: m.count })),
+    mostOverdue: [...byUser.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([userId, count]) => ({ userId, count })),
   };
 }
