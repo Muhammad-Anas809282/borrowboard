@@ -1,55 +1,40 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# BorrowBoard Constitution
 
-## Core Principles
+Source: `borrowboard_spec.md` (sections 1–7). Version 1.0.0 · Ratified 2026-12-21.
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+## Core Principles (non-negotiable)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### I. Single Source of Truth
+One shared store persisted to `localStorage` under the single key `borrowboard_v1`. Every read and write goes through store functions, guarded with `try/catch` and tolerant of missing or corrupted JSON. No page keeps its own copy of shared data.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. ID-Based Relations
+Records link only by `ownerId`, `borrowerId`, `itemId`, `requestId`, `loanId`. Names are display-only. Any lookup by ID must survive a missing record (show a fallback label, never crash).
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### III. Computed Status Only
+Item status (`available | pending | lent | overdue`) is derived by `getItemStatus(itemId)` from active loans, pending requests and today's local date. No stored overdue flag.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### IV. Exact Overdue Rule
+An active loan is overdue when `dueDate < getTodayLocalYYYYMMDD()`, comparing local `YYYY-MM-DD` strings. Never `new Date("YYYY-MM-DD")`. Date inputs for borrowing or lending carry no `min` attribute: past dates must work.
 
-### [PRINCIPLE_6_NAME]
+### V. No Double-Booking
+Approving a request creates exactly one active loan, auto-declines other pending requests for that item, and blocks new requests while the loan is active. Waitlist is a separate action.
 
+### VI. Zero Hard-Coding
+Every feature works identically on users and items the judges type live. Seed data exists only so the first screen is not empty.
 
-[PRINCIPLE__DESCRIPTION]
+### VII. Safe Deletes and Media
+Deleting an item cleans up linked requests, waitlist entries and active loans. Photos are compressed or given as URLs so `localStorage` never hits its quota.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### VIII. Simple Theme
+Light and Dark via `data-mode` on `<html>` (key `borrowboard_theme_v1`), Tailwind v4 CSS variables with `@theme inline`. Components use semantic classes only (`bg-bg`, `bg-surface`, `text-fg`, `text-muted`, `bg-primary text-on-primary`, status pairs). No raw colors, no `dark:` variants. Never two colors inside one heading or sentence.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## Team Boundaries
+- Okasha: `src/store/*`, `src/components/Layout/*`, `src/pages/BrowsePage.*`, `src/components/Browse/*`.
+- Anas: `src/pages/MyStuffPage.*`, `src/components/MyStuff/*`, `src/pages/DashboardPage.*`, `src/components/Dashboard/*`.
+- Shared base commit (change only by agreement): `src/types/borrowboard.ts`, `src/routes.ts`, `src/data/seed.ts`, `src/theme.css`, `src/components/StatusBadge.tsx`.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Priority
+Core lending loop and the "Test Calculator" gate before any stretch work. Stretch is cut before core is compromised.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
-
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+This constitution overrides other guidance for this repo. Amendments need agreement from both team members and a version bump.
