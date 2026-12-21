@@ -108,7 +108,8 @@ export function getDashboardStats(_s?: AppState): DashboardStats {
   s.loans.filter((l) => !l.returnedAt && core.isOverdue(l.dueDate)).forEach((l) => byUser.set(l.borrowerId, (byUser.get(l.borrowerId) ?? 0) + 1));
   return {
     totalItems: s.items.length,
-    availableCount: s.items.filter((i) => core.getItemStatus(i.id) === 'available').length,
+    // Requestable now: no active loan (pending requests do not block new requests).
+    availableCount: s.items.filter((i) => !core.getActiveLoanForItem(i.id)).length,
     activeLoans: base.activeLoans,
     overdueCount: base.overdueLoans,
     pendingRequests: s.requests.filter((q) => q.status === 'pending').length,

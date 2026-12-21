@@ -29,7 +29,7 @@ export function timeAgo(iso: string): string {
   return d === 1 ? 'yesterday' : `${d}d ago`;
 }
 
-export type NoticeKind = 'request' | 'overdue' | 'dueSoon';
+export type NoticeKind = 'request' | 'overdue' | 'dueSoon' | 'available';
 export interface Notice { id: string; kind: NoticeKind; itemId: string; otherId: string; dueDate?: string; at: string }
 
 /** Things the current user should act on. */
@@ -45,6 +45,15 @@ export function getNotices(s: AppState, userId: string): Notice[] {
     if (isOverdue(l.dueDate)) out.push({ id: `n-od-${l.id}`, kind: 'overdue', itemId: l.itemId, otherId: other, dueDate: l.dueDate, at: l.lentAt });
     else if (isDueSoon(l.dueDate, 2)) out.push({ id: `n-ds-${l.id}`, kind: 'dueSoon', itemId: l.itemId, otherId: other, dueDate: l.dueDate, at: l.lentAt });
   }
-  const order: Record<NoticeKind, number> = { overdue: 0, request: 1, dueSoon: 2 };
+  // Waitlist: the item was returned after I joined, and nobody has it now.
+  for (const w of s.waitlist) {
+    if (w.userId !== userId || !s.items.some((i) => i.id === w.itemId)) continue;
+    if (s.loans.some((l) => l.itemId === w.itemId && !l.returnedAt)) continue;
+    const back = s.loans
+      .filter((l) => l.itemId === w.itemId && l.returnedAt && l.returnedAt > w.createdAt)
+      .sort((a, b) => (b.returnedAt ?? '').localeCompare(a.returnedAt ?? ''))[0];
+    if (back) out.push({ id: `n-wl-${w.id}-${back.id}`, kind: 'available', itemId: w.itemId, otherId: back.ownerId, at: back.returnedAt! });
+  }
+  const order: Record<NoticeKind, number> = { available: 0, overdue: 1, request: 2, dueSoon: 3 };
   return out.sort((a, b) => order[a.kind] - order[b.kind] || b.at.localeCompare(a.at));
 }

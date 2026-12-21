@@ -43,7 +43,9 @@ export default function BrowsePage() {
   }, [state.loans]);
 
   const statusOf = (id: string) => getItemStatus(id, state);
-  const available = state.items.filter((i) => statusOf(i.id) === 'available').length;
+  // Requestable = no active loan (available, or available with requests pending).
+  const requestable = (id: string) => !getActiveLoanForItem(id, state);
+  const available = state.items.filter((i) => requestable(i.id)).length;
   const out = state.items.filter((i) => ['lent', 'overdue'].includes(statusOf(i.id))).length;
   const overdueN = state.items.filter((i) => statusOf(i.id) === 'overdue').length;
 
@@ -51,7 +53,7 @@ export default function BrowsePage() {
     .filter((i) => {
       if (q.trim() && !i.name.toLowerCase().includes(q.trim().toLowerCase())) return false;
       if (cat && i.category !== cat) return false;
-      if (availOnly && statusOf(i.id) !== 'available') return false;
+      if (availOnly && !requestable(i.id)) return false;
       if (savedOnly && !favs.has(i.id)) return false;
       if (status !== 'all' && statusOf(i.id) !== status) return false;
       if (owner !== 'all' && i.ownerId !== owner) return false;
@@ -125,7 +127,7 @@ export default function BrowsePage() {
             </button>
           ))}
           <span className="mx-1 hidden w-px self-stretch bg-border sm:block" aria-hidden="true" />
-          <button type="button" role="switch" aria-checked={availOnly} onClick={() => setAvailOnly((v) => !v)} className={chip(availOnly)}>Available now</button>
+          <button type="button" role="switch" aria-checked={availOnly} onClick={() => setAvailOnly((v) => !v)} className={chip(availOnly)} aria-label="Available now" title="Items you can request right now (not lent out). Items with pending requests are included.">Available now</button>
           <button type="button" aria-pressed={savedOnly} onClick={() => setSavedOnly((v) => !v)} className={chip(savedOnly)}>Saved{favs.size ? ` (${favs.size})` : ''}</button>
         </div>
 
@@ -150,6 +152,7 @@ export default function BrowsePage() {
             const mine = i.ownerId === me;
             const loan = getActiveLoanForItem(i.id, state);
             const myPending = state.requests.some((r) => r.itemId === i.id && r.borrowerId === me && r.status === 'pending');
+            const pendingN = state.requests.filter((r) => r.itemId === i.id && r.status === 'pending').length;
             return (
               <li key={i.id} data-stagger data-item={i.name} className="group flex flex-col">
                 <div className="relative">
@@ -173,6 +176,11 @@ export default function BrowsePage() {
                   {loan && (
                     <p className={`text-xs font-medium ${st === 'overdue' ? 'text-overdue' : 'text-lent'}`}>
                       With {loan.borrowerId === me ? 'you' : userName(loan.borrowerId)} · {relativeDue(loan.dueDate)}
+                    </p>
+                  )}
+                  {!loan && pendingN > 0 && (
+                    <p className="text-xs font-medium text-pending">
+                      {pendingN} {pendingN === 1 ? 'request' : 'requests'} pending · {mine ? 'review in My Stuff' : 'you can still request it'}
                     </p>
                   )}
                   <div className="mt-auto flex gap-2 pt-1">
